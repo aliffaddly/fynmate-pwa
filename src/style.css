@@ -71,7 +71,7 @@ dialog::backdrop{background:rgb(40 8 60 / 38%)}
   :root{--pad:16px}
   .screen{padding-top:16px}.brand{font-size:32px}.brand img{width:38px}
   .ticket{padding:15px 16px 7px}.ticket h1{font-size:16px}.ticket i{height:21px;width:54px}
-  .ticket svg{width:68%;margin-inline:auto}
+  .ticket svg{width:100%;margin-inline:0}
   select[name=month]{font-size:19px}.stats{gap:10px}.stats>div{gap:6px;padding:10px 7px}.stats>div>div{padding-left:7px}.stats .ico{width:24px;height:24px}.stats b{font-size:15px}.stats small{font-size:12px}
   .entry{gap:9px;font-size:15px}.entry b{font-size:15px;max-width:127px}.entry small{font-size:12px}.badge{width:41px;height:41px}h2{font-size:20px}.title button{font-size:12px}
   nav{width:calc(100% - 24px);padding:4px}nav button{font-size:10px;padding:4px 0;min-height:49px}.add{height:58px;flex-basis:58px;margin-right:-5px}.add .ico{width:34px}
