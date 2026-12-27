@@ -48,7 +48,7 @@ function ticket(n:number,text='Saldo total'){
   const amount=rupiah(n)
   const width=Math.min(545,Math.max(135,amount.length*47))
   return `<section class="ticket"><div class="between"><h1>${text}</h1><i aria-hidden="true"></i></div>
-    <svg viewBox="150 0 550 124" role="img" aria-label="${amount}"><text x="150" y="103" text-anchor="start" textLength="${width}" lengthAdjust="spacingAndGlyphs"><tspan font-size="60">${n<0?'&minus;':''}Rp </tspan>${Math.abs(n).toLocaleString('id-ID')}</text></svg></section>`
+    <svg viewBox="170 0 550 124" role="img" aria-label="${amount}"><text x="170" y="103" text-anchor="start" textLength="${width}" lengthAdjust="spacingAndGlyphs"><tspan font-size="60">${n<0?'&minus;':''}Rp </tspan>${Math.abs(n).toLocaleString('id-ID')}</text></svg></section>`
 }
 export type Filters={wallet:string;kind:string;category:string;query:string;from:string;until:string}
 export const clearFilters=():Filters=>({wallet:'',kind:'',category:'',query:'',from:'',until:''})
