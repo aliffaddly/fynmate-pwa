@@ -81,6 +81,12 @@ test('backup round trip excludes session and outbox, rejects corruption and orph
   }
   assert.equal(backup(b),raw)
 })
+test('custom budget cycle anchor survives backup and rejects invalid anchor days',()=>{
+  const b=putBudget(base(),'2025-12-23',food,300000),restored=readBackup(backup(b))
+  assert.deepEqual(snapshotOf(restored),snapshotOf(b))
+  const file=JSON.parse(backup(b));file.data.budgets[0].cycleDay=32
+  assert.throws(()=>readBackup(JSON.stringify(file)))
+})
 test('v2 upgrades preserve the wallet; cloud replacement blocks stale offline changes',()=>{
   const {schedules,...old}=base(),b=upgrade(old)
   assert.deepEqual(b.schedules,[]);assert.equal(b.wallets.length,1)

@@ -1,7 +1,7 @@
 import icons from './icons.json'
 import {dueItems} from './repeat.ts'
 import {tr,locale} from './locale.ts'
-import {active,balances,colors,glyphs,progress,rupiah,spending,sum,today,totals,walletTypes,type Book,type Category,type Entry,type Kind} from './ledger.ts'
+import {active,balances,budgetDaysRemaining,budgetPeriodRange,colors,glyphs,progress,rupiah,spending,sum,today,totals,walletTypes,type Book,type Category,type Entry,type Kind} from './ledger.ts'
 
 export const esc=(s:string)=>{
   const clean=s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
@@ -44,6 +44,24 @@ function rows(book:Book,list:Entry[]){
       <b class="${e.kind}">${prefix}${rupiah(e.amount)}</b>`,e.id,'entry')
   }).join('')
 }
+function transactionTotals(list:Entry[]){
+  return (['in','out','move'] as const).filter(kind=>list.some(e=>e.kind===kind))
+    .map(kind=>`${label(kind)} ${rupiah(sum(list.filter(e=>e.kind===kind).map(e=>e.amount)))}`).join(' &middot; ')
+}
+function historyRows(book:Book,list:Entry[]){
+  if(!list.length)return '<div class="empty">'+icon('ReceiptText')+'Belum ada transaksi.</div>'
+  const days=new Map<string,Entry[]>()
+  for(const entry of list)days.set(entry.day,[...(days.get(entry.day)??[]),entry])
+  return [...days.keys()].sort((a,b)=>b.localeCompare(a)).map(day=>`<section class="history-day">
+    <div class="between history-day-title"><strong>${dateLabel(day)}</strong><small>${transactionTotals(days.get(day)!)}</small></div>
+    ${rows(book,days.get(day)!)}</section>`).join('')
+}
+function periodLabel(book:Book,period:string,cycleDay:number){
+  if(period.length===7)return monthName(period)
+  const {start,end}=budgetPeriodRange(book,period,cycleDay)
+  const format=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString(locale(),{day:'numeric',month:'short',year:'numeric'})
+  return `${format(start)} - ${format(end)}`
+}
 function ticket(n:number,text='Saldo total'){
   const amount=rupiah(n)
   const width=Math.min(545,Math.max(135,amount.length*47))
@@ -75,15 +93,16 @@ function categoryView(b:Book){
     (['out','in'] as const).map(kind=>`<h2 class="section">${label(kind)}</h2>`+b.categories.filter(c=>c.kind===kind).map(c=>
       btn('categoryForm',`${badge(c)}<span>${esc(c.name)}${c.archived?'<small>Diarsipkan</small>':''}</span>${icon('Pencil')}`,c.id,'entry')).join('')).join('')
 }
-function budgetList(b:Book,month:string,short=false){
+function budgetList(b:Book,month:string,short=false,cycleDay=1){
   const budgets=progress(b,month)
-  if(!budgets.length)return '<p class="empty">Belum ada anggaran bulan ini.</p>'
+  if(!budgets.length)return `<p class="empty">${month.length===7?tr('Belum ada anggaran bulan ini.'):tr('Belum ada anggaran periode ini.')}</p>`
+  const days=budgetDaysRemaining(b,month,today(),cycleDay)
   return budgets.slice(0,short?3:undefined).map(x=>{
     const c=b.categories.find(y=>y.id===x.category)!
     const pct=x.percent>100 && x.percent<100.1?'&gt;100':x.percent<100&&x.percent>99.9?'&lt;100':x.percent.toLocaleString('id-ID',{maximumFractionDigits:1})
     return `<section class="limit"><div class="between"><strong>${esc(c.name)}${c.archived?' ('+tr('arsip')+')':''}</strong><span class="${x.remaining<0?'warn':''}">${pct}% &middot; ${tr(x.status)}</span></div>
       <div class="meter" aria-hidden="true"><i style="width:${Math.min(100,x.percent)}%;background:${x.remaining<0?'#ffa695':colors.includes(c.color)?c.color:colors[0]}"></i></div>
-      <div class="between"><small>${rupiah(x.spent)} / ${rupiah(x.limit)}</small><small>${tr('Sisa')} ${rupiah(x.remaining)}</small></div>
+      <div class="between"><small>${rupiah(x.spent)} / ${rupiah(x.limit)}</small><small>${tr('Sisa')} ${rupiah(x.remaining)} &middot; ${tr('untuk')} ${days} ${tr('hari')}</small></div>
       ${short?'':btn('budgetForm',icon('Pencil')+'Ubah batas',x.id,'plain')}</section>`
   }).join('')
 }
@@ -102,17 +121,29 @@ function insights(b:Book,month:string){
     parts.map(({c,n})=>`<div class="split"><span>${badge(c)}${esc(c.name)}</span><b>${rupiah(n)}</b></div>`).join(''):'<p class="empty">Belum ada pengeluaran.</p>'
   return `<div class="reports"><section><h2>Arus kas mingguan</h2>${chart}</section><section><h2>Rincian pengeluaran</h2>${strip}</section></div>`
 }
-export function view(b:Book,page:string,month:string,filters:Filters){
+export function view(b:Book,page:string,month:string,filters:Filters,budgetPeriod=month,cycleDay=1){
   if(page==='wallet')return walletView(b)
   if(page==='categories')return categoryView(b)
-  if(page==='history')return `<div class="between title"><h1>Riwayat</h1>${btn('filters',icon('List')+'Cari &amp; filter')}</div>`+
-    btn('files',icon('FileSpreadsheet')+'Impor / ekspor','','plain')+(Object.values(filters).some(Boolean)?btn('clear','Hapus filter '+icon('X'),'','plain'):'')+rows(b,filtered(b,filters))
+  if(page==='history'){
+    const matches=filtered(b,filters)
+    return `<div class="between title"><h1>Riwayat</h1>${btn('filters',icon('List')+'Cari &amp; filter')}</div>`+
+      `<div class="history-total"><strong>${tr('Total hasil')}</strong><span>${transactionTotals(matches)||tr('Belum ada transaksi.')}</span></div>`+
+      btn('files',icon('FileSpreadsheet')+'Impor / ekspor','','plain')+(Object.values(filters).some(Boolean)?btn('clear','Hapus filter '+icon('X'),'','plain'):'')+historyRows(b,matches)
+  }
   const picker=`<div class="period"><button title="Bulan sebelumnya" aria-label="Bulan sebelumnya" data-go="prev">${icon('ArrowRight')}</button>
     <button data-go="month">${monthName(month)} ${icon('CalendarDays')}</button><button title="Bulan berikutnya" aria-label="Bulan berikutnya" data-go="next">${icon('ArrowRight')}</button></div>`
   if(page==='budget'){
-    const lines=progress(b,month)
-    return ticket(sum(lines.map(x=>x.limit)),'Batas anggaran bulanan')+picker+
-      `<div class="between title"><h2>Batas per kategori</h2>${addButton('budgetForm','Tambah anggaran')}</div>`+budgetList(b,month)
+    const lines=progress(b,budgetPeriod),days=budgetDaysRemaining(b,budgetPeriod,today(),cycleDay)
+    const budgetPicker=budgetPeriod.length===7?
+      `<div class="period"><button title="Bulan sebelumnya" aria-label="Bulan sebelumnya" data-go="prev">${icon('ArrowRight')}</button>
+      <button data-go="month">${periodLabel(b,budgetPeriod,cycleDay)} ${icon('CalendarDays')}</button><button title="Bulan berikutnya" aria-label="Bulan berikutnya" data-go="next">${icon('ArrowRight')}</button></div>`:
+      `<div class="period"><button title="Periode sebelumnya" aria-label="Periode sebelumnya" data-go="prev">${icon('ArrowRight')}</button>
+      <button data-go="cycleSetup">${periodLabel(b,budgetPeriod,cycleDay)} ${icon('CalendarDays')}</button><button title="Periode berikutnya" aria-label="Periode berikutnya" data-go="next">${icon('ArrowRight')}</button></div>`
+    const cycleAction=budgetPeriod.length===7?btn('cycleSetup','Atur tanggal siklus','','plain'):btn('calendarBudget','Bulan kalender','','plain')
+    const remaining=sum(lines.map(x=>x.remaining))
+    return ticket(sum(lines.map(x=>x.limit)),budgetPeriod.length===7?'Batas anggaran bulanan':'Batas anggaran periode')+budgetPicker+cycleAction+
+      `<div class="budget-summary"><strong>${tr('Sisa anggaran')} ${rupiah(remaining)}</strong><span>${tr('untuk')} ${days} ${tr('hari')}</span></div>`+
+      `<div class="between title"><h2>Batas per kategori</h2>${addButton('budgetForm','Tambah anggaran')}</div>`+budgetList(b,budgetPeriod,false,cycleDay)
   }
   const summary=totals(b,month)
   const stats=`<div class="stats">${(['in','out'] as const).map(k=>`<div>${icon(k==='in'?'ArrowDownLeft':'ArrowUpRight')}<div><small>${k==='in'?'Masuk':'Keluar'}</small><b>${rupiah(summary[k])}</b></div></div>`).join('')}</div>`
@@ -122,5 +153,5 @@ export function view(b:Book,page:string,month:string,filters:Filters){
   const count=dueItems(b).length
   const due=count?btn('repeat',`${icon('Repeat2')}${tr('Tinjau jatuh tempo')} (${count}${count===50?'+':''})${icon('ArrowRight')}`,'','due'):''
   return ticket(summary.balance)+picker+stats+due+title('Transaksi terakhir','history','Lihat semua')+rows(b,active(b).slice(0,4))+insights(b,month)+
-    title('Anggaran','budget','Kelola')+budgetList(b,month,true)+title('Arus kas','report','Laporan')+line(monthName(month),rupiah(summary.in-summary.out))
+    title('Anggaran','budget','Kelola')+budgetList(b,budgetPeriod,true,cycleDay)+title('Arus kas','report','Laporan')+line(monthName(month),rupiah(summary.in-summary.out))
 }

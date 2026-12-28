@@ -1,4 +1,4 @@
-import {empty,save,undo,active,rupiah,makeEntry,parseAmount,reconcile,today,balances,putCategory,putBudget,putWallet,removeEntry,glyphs,colors,walletTypes,type Book,type Entry,type Snapshot,type Remote,type Wallet,type Kind,type Category,type Flow} from './ledger.ts'
+import {empty,save,undo,active,rupiah,makeEntry,parseAmount,reconcile,today,balances,budgetCycleDay,currentBudgetPeriod,shiftBudgetPeriod,putCategory,putBudget,putWallet,removeEntry,glyphs,colors,walletTypes,type Book,type Entry,type Snapshot,type Remote,type Wallet,type Kind,type Category,type Flow} from './ledger.ts'
 import {snapshotOf} from './files.ts'
 import {repeatView,workflows} from './workflows.ts'
 import {translateUI,tr,setLocale} from './locale.ts'
@@ -32,7 +32,7 @@ function categoryForm(c?:Category){
 
 export function mount(root:HTMLElement,cloud:Cloud|null){
   const key=cloud?.key??'sandbox-v1'
-  let book=empty(), page='home', month=today().slice(0,7), status='', failure='', busy=false, alive=true, loaded=false
+  let book=empty(), page='home', month=today().slice(0,7), budgetPeriod=month, cycleDay=1, status='', failure='', busy=false, alive=true, loaded=false
   let draft:Entry|null=null, editing:Kind='out', syncing=false, again=false
   let original:Entry|undefined,filters=clearFilters()
   const preference='fynmate:category-language:'+key
@@ -66,7 +66,7 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
       return
     }
     const newest=active(book).find(e=>e.id===book.undo)
-    const content=page==='repeat'?repeatView(display()):view(display(),page,month,filters)
+    const content=page==='repeat'?repeatView(display()):view(display(),page,month,filters,budgetPeriod,cycleDay)
     screen.innerHTML=translateUI(`<header>${brand}<div class="tools"><button data-go="repeat" aria-label="Transaksi rutin" title="Transaksi rutin">${icon('Repeat2')}</button><button data-go="settings" aria-label="Pengaturan" title="Pengaturan">${icon('Settings')}</button></div></header>
       <div class="status" role="status">${state}${cloud && !navigator.onLine?' · '+tr('Luring'):''}</div>
       <main><div role="alert">${failure}</div>${content}</main>
@@ -109,6 +109,8 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
   async function start(){
     try {
       book=await change(key,b=>b)
+      cycleDay=budgetCycleDay(book)
+      budgetPeriod=book.budgets.some(x=>x.month.length===10)?currentBudgetPeriod(today(),cycleDay):month
       loaded=!cloud || !!book.wallets.length
       status='Menghubungkan...';render();void sync()
     } catch {failure='Penyimpanan browser tidak tersedia. Izinkan data situs lalu muat ulang.';render()}
@@ -153,7 +155,9 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
       }
       if(navigator.locks)await navigator.locks.request('fynmate:'+key,run)
       else await run()
-      filters=clearFilters();month=today().slice(0,7);failure='';flows.clear();navigate('home')
+      filters=clearFilters();month=today().slice(0,7);cycleDay=budgetCycleDay(book)
+      budgetPeriod=book.budgets.some(x=>x.month.length===10)?currentBudgetPeriod(today(),cycleDay):month
+      failure='';flows.clear();navigate('home')
     }catch{throw Error('Periksa sinkronisasi dan tinjau kembali sebelum memulihkan.')}
     finally{restoring=false}
   }
@@ -187,12 +191,13 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
     const old=book.budgets.find(x=>x.id===id&&!x.removed)
     const items=display().categories.filter(c=>c.kind==='out'&&(!c.archived||c.id===old?.category))
     if(!items.length){show('Anggaran',btn('categories','Kelola kategori'));return}
-    const used=new Set(book.budgets.filter(x=>!x.removed&&x.month===month).map(x=>x.category))
+    const period=old?.month??(page==='budget'?budgetPeriod:month)
+    const used=new Set(book.budgets.filter(x=>!x.removed&&x.month===period).map(x=>x.category))
     const category=old?.category??items.find(c=>!used.has(c.id))?.id
     show(old?'Ubah batas':'Tambah anggaran',`<form data-form="budget" data-id="${esc(id)}">
-      ${old?`<p>${monthName(old.month)} &middot; ${esc(items.find(c=>c.id===category)!.name)}</p>`:
-        monthField(month)+`<label>Kategori<select name="category">${items.map(c=>option(c.id,c.name,category)).join('')}</select></label>`}
-      ${amountField('Batas bulanan',old?.limit)}<button class="primary">Simpan batas</button>
+      ${old?`<p>${old.month} &middot; ${esc(items.find(c=>c.id===category)!.name)}</p>`:
+        (period.length===7?monthField(period):`<p>${period} - ${esc(items.find(c=>c.id===category)!.name)}</p>`)+`<input type="hidden" name="period" value="${esc(period)}"><label>Kategori<select name="category">${items.map(c=>option(c.id,c.name,category)).join('')}</select></label>`}
+      ${amountField(period.length===7?'Batas bulanan':'Batas periode',old?.limit)}<button class="primary">Simpan batas</button>
       ${old?btn('removeBudget','Hapus batas',old.id):''}</form>`)
   }
   function submit(event:Event){
@@ -217,13 +222,19 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
         }
         case 'budget':{
           const old=book.budgets.find(x=>x.id===id)
-          const period=old?.month??val('period'),category=old?.category??val('category')
-          await persist(b=>putBudget(b,period,category,parseAmount(val('raw')),id?'edit':'new'))
-          month=period;render();return
+          const period=old?.month??val('period')??budgetPeriod,category=old?.category??val('category')
+          await persist(b=>putBudget(b,period,category,parseAmount(val('raw')),id?'edit':'new',period.length===10?cycleDay:undefined))
+          if(period.length===7)month=period
+          budgetPeriod=period;render();return
         }
         case 'month':{
           if(!/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(val('period')))throw Error('Gunakan format YYYY-MM.')
-          month=val('period');dialog.close();render();return
+          month=val('period');budgetPeriod=month;dialog.close();render();return
+        }
+        case 'cycle':{
+          const period=val('periodStart')
+          if(!/^(?!0000)\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(period)||today(new Date(period+'T12:00:00'))!==period)throw Error('Pilih tanggal mulai siklus yang valid.')
+          cycleDay=Number(period.slice(-2));budgetPeriod=period;dialog.close();render();return
         }
         case 'filters':{
           if(val('from')&&val('until')&&val('from')>val('until'))throw Error('Periksa rentang tanggal.')
@@ -266,10 +277,17 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
           await cloud.logout();await change(key,b=>b.pending.length?b:empty());return
         case 'sync':dialog.close();await sync();return
         case 'month':show('Pilih bulan',`<form data-form="month">${monthField(month)}<button class="primary">Terapkan</button>${btn('now','Bulan ini')}</form>`);return
-        case 'now':month=today().slice(0,7);dialog.close();render();return
+        case 'cycleSetup':show('Atur tanggal siklus',`<form data-form="cycle"><label>Tanggal mulai siklus<input type="date" name="periodStart" value="${budgetPeriod.length===10?budgetPeriod:currentBudgetPeriod(today(),cycleDay)}" required></label><small>Periode berikutnya tetap dimulai pada tanggal yang sama.</small><button class="primary">Terapkan siklus</button></form>`);return
+        case 'calendarBudget':budgetPeriod=month;render();return
+        case 'now':month=today().slice(0,7);budgetPeriod=month;dialog.close();render();return
         case 'prev':case 'next':{
+          if(page==='budget'){
+            if(budgetPeriod.length===10)budgetPeriod=shiftBudgetPeriod(budgetPeriod,go==='next'?1:-1,cycleDay)
+            else {const d=new Date(budgetPeriod+'-01T12:00:00');d.setMonth(d.getMonth()+(go==='next'?1:-1));if(d.getFullYear()>=1000&&d.getFullYear()<=9999){month=today(d).slice(0,7);budgetPeriod=month}}
+            render();return
+          }
           const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+(go==='next'?1:-1))
-          if(d.getFullYear()>=1000&&d.getFullYear()<=9999)month=today(d).slice(0,7)
+          if(d.getFullYear()>=1000&&d.getFullYear()<=9999){month=today(d).slice(0,7);if(budgetPeriod.length===7)budgetPeriod=month}
           render();return
         }
         case 'filters':show('Cari &amp; filter',filterForm(display(),filters));return
@@ -280,7 +298,7 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
         case 'archiveCategory':await persist(b=>{const c=b.categories.find(x=>x.id===id)!;return putCategory(b,{...c,archived:!c.archived})});return
         case 'budgetForm':budgetForm(id);return
         case 'removeBudget':show('Hapus batas?',`<p>Transaksi tetap tersimpan.</p>${btn('confirmBudget','Ya, hapus batas',id,'primary')}${btn('budgetForm','Kembali',id)}`);return
-        case 'confirmBudget':await persist(b=>{const x=b.budgets.find(o=>o.id===id)!;return putBudget(b,x.month,x.category,x.limit,'remove')});return
+        case 'confirmBudget':await persist(b=>{const x=b.budgets.find(o=>o.id===id)!;return putBudget(b,x.month,x.category,x.limit,'remove',x.cycleDay)});return
         case 'add':show('Catat transaksi',btn('in',icon('ArrowDownLeft')+'Uang masuk','','primary option')+btn('out',icon('ArrowUpRight')+'Uang keluar','','purple option')+btn('move',icon('ArrowLeftRight')+'Transfer','','option'));return
         case 'in':case 'out':case 'move':original=undefined;draft=null;entryForm(go);return
         case 'detail':case 'edit':case 'delete':{

@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {today} from '../src/ledger.ts'
+import {currentBudgetPeriod,today} from '../src/ledger.ts'
 import {backup} from '../src/files.ts'
 
 test('standalone preview: exercise actual form handlers with simulated browser storage and DOM',async()=>{
@@ -88,6 +88,11 @@ test('standalone preview: exercise actual form handlers with simulated browser s
   assert.match(ui.screen.innerHTML,/Rp4\.711\.000/)
   await add('out','40000',other,category)
   ui=await load();await ui.click('budget');assert.match(ui.screen.innerHTML,/80%.*Hampir habis/)
+  await ui.click('history')
+  assert.match(ui.screen.innerHTML,/Uang masuk Rp100\.000.*Uang keluar Rp40\.000.*Transfer Rp60\.000/)
+  await ui.click('filters');await ui.submit('filters',{query:'',wallet:'',category,kind:'',from:'',until:''})
+  assert.match(ui.screen.innerHTML,/Total hasil.*Uang keluar Rp40\.000/)
+  assert.doesNotMatch(ui.screen.innerHTML,/Uang masuk Rp100\.000/)
   await ui.click('wallet');assert.match(ui.screen.innerHTML,/Rp20\.000/)
   const expenseId=stored().entries.at(-1).id
   await ui.click('history');await ui.click('detail',expenseId);await ui.click('edit',expenseId)
@@ -98,6 +103,19 @@ test('standalone preview: exercise actual form handlers with simulated browser s
   await ui.click('archiveCategory',category);assert.equal(stored().categories.at(-1).archived,true)
   await ui.click('removeBudget',stored().budgets[0].id);await ui.click('confirmBudget',stored().budgets[0].id)
   assert.equal(stored().budgets[0].removed,true)
+  const cycleStart=today().slice(0,7)+'-23'
+  await ui.click('cycleSetup');assert.match(ui.dialog.innerHTML,/data-form="cycle"/)
+  const cycleEnd=new Date(cycleStart+'T12:00:00');cycleEnd.setMonth(cycleEnd.getMonth()+1);cycleEnd.setDate(cycleEnd.getDate()-1)
+  const expectedRange=[cycleStart,cycleEnd.toISOString().slice(0,10)].map(day=>new Date(day+'T12:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})).join(' - ')
+  await ui.submit('cycle',{periodStart:cycleStart});assert.ok(ui.screen.innerHTML.includes(expectedRange))
+  await ui.click('budgetForm');assert.match(ui.dialog.innerHTML,new RegExp(`value="${cycleStart}"`))
+  await ui.submit('budget',{period:cycleStart,category:'out:Belanja',raw:'3000000'})
+  assert.ok(stored().budgets.some(x=>x.month===cycleStart&&x.cycleDay===23&&x.limit===3000000),JSON.stringify(stored().budgets))
+  assert.match(ui.screen.innerHTML,/Rp3\.000\.000/);assert.match(ui.screen.innerHTML,/untuk \d+ hari/)
+  const activeStart=currentBudgetPeriod(today(),23),activeEnd=new Date(activeStart+'T12:00:00')
+  activeEnd.setMonth(activeEnd.getMonth()+1);activeEnd.setDate(activeEnd.getDate()-1)
+  const activeRange=[activeStart,activeEnd.toISOString().slice(0,10)].map(day=>new Date(day+'T12:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})).join(' - ')
+  ui=await load();await ui.click('budget');assert.ok(ui.screen.innerHTML.includes(activeRange))
   await ui.click('settings');await ui.click('theme');assert.equal(prefs.get('theme:sandbox-v1'),'dark')
   await ui.click('settings');ui.change('categoryLanguage','en');await ui.click('home')
   assert.match(ui.screen.innerHTML,/Weekly cash flow/);assert.match(ui.screen.innerHTML,/Spending breakdown/)

@@ -44,6 +44,13 @@ h2{font-size:23px;line-height:1.2}
 .empty{padding:32px 0;font-size:14px;color:#545159}
 .line{margin:10px 0;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;flex-wrap:wrap}
 nav,.toast{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));background:var(--paper);border:3px solid var(--ink);border-radius:34px;box-shadow:4px 5px var(--ink);padding:5px 8px;width:min(620px,calc(100% - 32px));left:50%;transform:translateX(-50%);gap:2px}
+.history-total,.history-day-title,.budget-summary{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.history-total{margin:8px 0 12px;padding:12px 0;border-bottom:2px solid}
+.history-total span,.history-day-title small{text-align:right;overflow-wrap:anywhere}
+.history-day-title{padding:10px 0 0}
+.history-day-title strong{font-size:15px}
+.budget-summary{padding:12px 0;margin:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.budget-summary strong{font-size:18px}
 nav button{flex-direction:column;flex:1;gap:2px;font-size:12px;min-height:54px;border-radius:15px}
 nav button[aria-current]{background:var(--purple)}
 .add{background:var(--lime);border:3px solid;box-shadow:2px 3px var(--ink);border-radius:50%;flex:0 0 68px;height:68px;margin:-10px -9px -7px 0}

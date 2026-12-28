@@ -9,7 +9,7 @@ export const colors=['#cefa53','#c3adff','#ffa695','#9ae1f5','#ffd263','#a3e7c3'
 export const glyphs={Coffee:'Makanan',Bus:'Transportasi',ShoppingBag:'Belanja',Heart:'Kesehatan',Tag:'Lainnya',BriefcaseBusiness:'Kerja',Gift:'Hadiah',BookOpen:'Buku',Music:'Musik',Plane:'Perjalanan',Gamepad2:'Gim',Bike:'Sepeda'}
 export type Wallet={id:string; name:string; opening:number; type:keyof typeof walletTypes; archived:boolean}
 export type Category={id:string; kind:Flow; name:string; glyph:keyof typeof glyphs; color:string; archived:boolean}
-export type Budget={id:string; month:string; category:string; limit:number; removed:boolean}
+export type Budget={id:string; month:string; category:string; limit:number; removed:boolean; cycleDay?:number}
 export type Entry = {
   id:string; kind:Kind; amount:number; category:string; note:string;
   day:string; created:number; voided:boolean; wallet:string; to:string; batch?:string; skipped?:boolean
@@ -150,20 +150,71 @@ export function putCategory(b:Book,c:Category){
   if(!Object.hasOwn(categories,c.kind)||!Object.hasOwn(glyphs,c.glyph)||!colors.includes(c.color)||b.categories.some(o=>o.id===c.id&&o.kind!==c.kind))throw Error('Periksa jenis, ikon, dan warna kategori.')
   return queue(b,{table:'categories',value:{...c,name:c.name.trim()}})
 }
-export function putBudget(b:Book,month:string,category:string,limit:number,mode:'new'|'edit'|'remove'='new'){
+export function putBudget(b:Book,month:string,category:string,limit:number,mode:'new'|'edit'|'remove'='new',anchorDay?:number){
   const id=month+':'+category
   const old=b.budgets.find(o=>o.id===id&&!o.removed)
-  if(!/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(month)|| !b.categories.some(c=>c.kind==='out'&&c.id===category&&(!c.archived||old))) throw Error('Periksa bulan dan kategori pengeluaran.')
+  const calendar=/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(month)
+  const custom=/^(?!0000)\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(month)&&today(new Date(month+'T12:00:00'))===month
+  if((!calendar&&!custom)|| !b.categories.some(c=>c.kind==='out'&&c.id===category&&(!c.archived||old))) throw Error('Periksa periode dan kategori pengeluaran.')
   if(mode==='new' && old)throw Error('Kategori ini sudah memiliki anggaran bulan tersebut.')
   if(mode!=='new' && !old)throw Error('Anggaran sudah dihapus.')
   if(parseAmount(String(limit))!==limit)throw Error('Batas tidak valid.')
-  const next=queue(b,{table:'budgets',value:{id,month,category,limit,removed:mode==='remove'}})
+  const cycleDay=custom?(old?.cycleDay??anchorDay??Number(month.slice(-2))):undefined
+  if(cycleDay!==undefined&&(!Number.isInteger(cycleDay)||cycleDay<1||cycleDay>31))throw Error('Tanggal mulai siklus tidak valid.')
+  const next=queue(b,{table:'budgets',value:{id,month,category,limit,removed:mode==='remove',...(cycleDay?{cycleDay}:{})}})
   sum(next.budgets.filter(x=>x.month===month&&!x.removed).map(x=>x.limit))
   return next
 }
+function monthLength(year:number,month:number){return new Date(Date.UTC(year,month,0)).getUTCDate()}
+function dateKey(year:number,month:number,day:number){
+  const normalizedYear=year+Math.floor((month-1)/12),normalizedMonth=((month-1)%12+12)%12+1
+  return `${String(normalizedYear).padStart(4,'0')}-${String(normalizedMonth).padStart(2,'0')}-${String(Math.min(day,monthLength(normalizedYear,normalizedMonth))).padStart(2,'0')}`
+}
+function addDays(day:string,amount:number){
+  const date=new Date(day+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+amount)
+  return date.toISOString().slice(0,10)
+}
+export function budgetCycleDay(b:Snapshot){
+  const row=b.budgets.filter(x=>x.month.length===10).sort((a,c)=>c.month.localeCompare(a.month))[0]
+  return row?.cycleDay??(row?Number(row.month.slice(-2)):1)
+}
+export function currentBudgetPeriod(day:string,cycleDay:number){
+  const [year,month,date]=day.split('-').map(Number)
+  const start=dateKey(year,month,cycleDay)
+  return day>=start?start:dateKey(year,month-1,cycleDay)
+}
+export function shiftBudgetPeriod(period:string,direction:number,cycleDay=Number(period.slice(-2))){
+  if(period.length===7){
+    const [year,month]=period.split('-').map(Number)
+    return dateKey(year,month+direction,1).slice(0,7)
+  }
+  const [year,month]=period.slice(0,7).split('-').map(Number)
+  return dateKey(year,month+direction,cycleDay)
+}
+export function budgetPeriodRange(b:Snapshot,period:string,anchorDay?:number){
+  if(period.length===7){
+    const [year,month]=period.split('-').map(Number)
+    return {start:period+'-01',end:addDays(dateKey(year,month+1,1),-1)}
+  }
+  const row=b.budgets.find(x=>x.month===period)
+  const cycleDay=anchorDay??row?.cycleDay??budgetCycleDay(b)
+  return {start:period,end:addDays(dateKey(Number(period.slice(0,4)),Number(period.slice(5,7))+1,cycleDay),-1)}
+}
+export function budgetDaysRemaining(b:Snapshot,period:string,day=today(),anchorDay?:number){
+  const {start,end}=budgetPeriodRange(b,period,anchorDay)
+  if(day>end)return 0
+  const from=day<start?start:day
+  return Math.floor((Date.parse(end+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000)+1
+}
+export function budgetPeriodLabel(b:Snapshot,period:string){
+  const {start,end}=budgetPeriodRange(b,period)
+  const format=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})
+  return `${format(start)} – ${format(end)}`
+}
 export function spending(b:Snapshot,month:string){
   const byCategory=new Map<string,number>()
-  for(const e of b.entries) if(!e.voided && e.kind==='out' && e.day.slice(0,7)===month) byCategory.set(e.category,safe((byCategory.get(e.category)??0)+e.amount))
+  const {start,end}=budgetPeriodRange(b,month)
+  for(const e of b.entries) if(!e.voided && e.kind==='out' && e.day>=start && e.day<=end) byCategory.set(e.category,safe((byCategory.get(e.category)??0)+e.amount))
   return byCategory
 }
 export function progress(b:Snapshot,month:string){

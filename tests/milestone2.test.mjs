@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {active,balances,empty,makeEntry,progress,putBudget,putCategory,putWallet,reconcile,removeEntry,save,totals,undo,upgrade} from '../src/ledger.ts'
+import {active,balances,budgetCycleDay,budgetDaysRemaining,currentBudgetPeriod,empty,makeEntry,progress,putBudget,putCategory,putWallet,reconcile,removeEntry,save,shiftBudgetPeriod,totals,undo,upgrade} from '../src/ledger.ts'
 
 const a={id:'main',name:'A',opening:1000000,type:'cash',archived:false}
 const b={...a,id:'b',name:'B',opening:0,type:'digital'}
@@ -87,6 +87,23 @@ test('budgets aggregate across wallets; thresholds, duplicates, edits and remova
   book=putBudget(book,month,food,100000,'remove')
   assert.equal(progress(book,month).length,0);assert.equal(active(book).length,4)
   assert.equal(progress(putBudget(book,month,food,150000),month)[0].spent,120000)
+})
+test('anchored budget periods include both boundary dates and span calendar months',()=>{
+  const period='2025-12-23'
+  let book=putBudget(base(),period,food,500000)
+  const expense=(amount,date)=>save(book,makeEntry(book,'out',String(amount),date,food,'expense'))
+  book=expense(10000,'2025-12-22')
+  book=expense(100000,'2025-12-23')
+  book=expense(200000,'2026-01-22')
+  book=expense(300000,'2026-01-23')
+  assert.deepEqual([progress(book,period)[0].spent,progress(book,period)[0].remaining],[300000,200000])
+  assert.equal(budgetCycleDay(book),23)
+  assert.equal(currentBudgetPeriod('2026-01-22',23),period)
+  assert.equal(shiftBudgetPeriod(period,1,23),'2026-01-23')
+  assert.equal(budgetDaysRemaining(book,period,'2026-01-20'),3)
+  assert.equal(budgetDaysRemaining(book,period,'2026-01-23'),0)
+  const updated=putBudget(book,'2026-01-20',food,500000)
+  assert.equal(budgetCycleDay({...updated,budgets:[...updated.budgets].reverse()}),20)
 })
 test('Milestone 1 migration retains transaction ID, void, outbox and Undo without mutating the original',()=>{
   const old={id:crypto.randomUUID(),kind:'out',amount:25000,day,note:'Kopi',category:'Makanan & Minuman',created:123,voided:false}

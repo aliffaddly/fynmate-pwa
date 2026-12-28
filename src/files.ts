@@ -110,7 +110,7 @@ export function checkedData(input:unknown,allowEmpty=false):Book {
     const ids=new Set<string>()
     for(const row of list){
       requireData(row&&typeof row.id==='string'&&row.id.length>0&&!ids.has(row.id))
-      const fields={wallets:'id name type opening archived',categories:'id kind name glyph color archived',budgets:'id month category limit removed',schedules:'id kind wallet category amount start note frequency state',entries:'id kind amount category note day created voided wallet to batch skipped'}
+      const fields={wallets:'id name type opening archived',categories:'id kind name glyph color archived',budgets:'id month category limit removed cycleDay',schedules:'id kind wallet category amount start note frequency state',entries:'id kind amount category note day created voided wallet to batch skipped'}
       requireData(Object.keys(row).every(k=>fields[key].split(' ').includes(k)))
       ids.add(row.id)
     }
@@ -123,7 +123,11 @@ export function checkedData(input:unknown,allowEmpty=false):Book {
   const sums=new Map<string,number>()
   function accumulate(key:string,n:number){sums.set(key,sum([sums.get(key)??0,n]))}
   for(const x of b.budgets){
-    requireData(typeof x.month==='string'&&/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(x.month)&&x.id===x.month+':'+x.category&&cats.get(x.category)==='out'&&moneyOK(x.limit)&&typeof x.removed==='boolean')
+    const calendar=typeof x.month==='string'&&/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(x.month)
+    const custom=typeof x.month==='string'&&/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(x.month)&&calendarDate(x.month)
+    const cycleDay=x.cycleDay
+    const validCycleDay=cycleDay===undefined||typeof cycleDay==='number'&&Number.isInteger(cycleDay)&&cycleDay>=1&&cycleDay<=31
+    requireData((calendar||custom)&&x.id===x.month+':'+x.category&&cats.get(x.category)==='out'&&moneyOK(x.limit)&&typeof x.removed==='boolean'&&validCycleDay&&(!custom||typeof cycleDay==='number'))
     if(!x.removed)accumulate(x.month,x.limit)
   }
   const rules=new Set(b.schedules.map(s=>s.id))
