@@ -4,7 +4,7 @@ import {createServer} from 'node:http'
 
 // Package the same local UI and ledger as a disposable, isolated fixture without OAuth or network access.
 const read=f=>readFileSync(f,'utf8')
-const js=['ledger','store','repeat','files','locale','views','workflows','workspace'].map(name=>stripTypeScriptTypes(read(`src/${name}.ts`).replace(/^import .*$/gm,'').replace(/^export /gm,''))).join('\n')
+const js=['ledger','store','repeat','files','locale','views','workflows','quick-entry','workspace'].map(name=>stripTypeScriptTypes(read(`src/${name}.ts`).replace(/^import .*$/gm,'').replace(/^export /gm,''))).join('\n')
 const code=`const icons=${read('src/icons.json')};\n${js}\nmount(document.querySelector('#root'),null)`
 const doc=read('index.html').replace(/<link rel="manifest".*$/m,'').replace('Buku kas','Demo lokal')
   .replace('</head>',`<style>${read('src/style.css')}</style></head>`)

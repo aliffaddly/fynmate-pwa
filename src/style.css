@@ -3,12 +3,12 @@
 :root{--paper:#fff9ef;--ink:#17171c;--lime:#cefa53;--purple:#c3adff;--blue:#213fd3;--line:#c7c0b9;--shade:3px 4px 0 var(--ink);--pad:22px;color:var(--ink);background:var(--paper);font:16px/1.4 Fyn,sans-serif}
 *{box-sizing:border-box;letter-spacing:0}
 body,h1,h2,h3,p{margin:0;overflow-wrap:anywhere}
-button,select,input{font:inherit;color:inherit;min-height:46px;border:2px solid;border-radius:8px;background:#fff;padding:9px 12px;min-width:0;max-width:100%}
+button,select,input,textarea{font:inherit;color:inherit;min-height:46px;border:2px solid;border-radius:8px;background:#fff;padding:9px 12px;min-width:0;max-width:100%}
 button,.brand,.badge,.empty{display:flex;align-items:center;justify-content:center;gap:8px}
 button,select{cursor:pointer;font-weight:700}
 button{transition:transform .14s,box-shadow .14s}
 button:active{transform:translate(2px,2px);box-shadow:none}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c95000;outline-offset:3px}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #c95000;outline-offset:3px}
 button:hover{filter:brightness(.96)}
 .ico{width:24px;height:24px;flex:none;stroke-width:2.4}
 .screen,main.welcome{max-width:900px;margin:auto;padding:22px var(--pad) calc(185px + env(safe-area-inset-bottom))}
@@ -64,7 +64,8 @@ main.welcome{max-width:435px;min-height:95svh;display:flex;align-items:center;ju
 .google{background:white;border:1px solid #747775;color:#1f1f1f;border-radius:24px;padding:10px 24px;font-size:15px}
 form,label,dialog[open]{display:grid;gap:14px;text-align:left;width:100%;min-width:0}
 label{font-weight:bold;font-size:14px;gap:5px}
-select,input{font-weight:400;width:100%;font-size:16px}
+select,input,textarea{font-weight:400;width:100%;font-size:16px}
+textarea{resize:vertical;min-height:88px}
 dialog{color:inherit;background:var(--paper);max-width:465px;max-height:90dvh;overscroll-behavior:contain;border:3px solid;border-radius:15px;box-shadow:var(--shade);padding:20px;animation:enter .2s ease-out}
 dialog::backdrop{background:rgb(40 8 60 / 38%)}
 .primary,.purple{border:2px solid var(--ink);box-shadow:var(--shade);font-size:18px;padding:13px}

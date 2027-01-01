@@ -29,7 +29,7 @@ test('standalone preview: exercise actual form handlers with simulated browser s
     }}}
     queueMicrotask(()=>req.onsuccess());return req
   }}
-  const tick=()=>new Promise(resolve=>setImmediate(resolve))
+  const tick=async()=>{for(let attempt=0;attempt<4;attempt++)await new Promise(resolve=>setImmediate(resolve))}
   async function load(){
     const handlers={}, screen={}, dialog={setAttribute(){},querySelector(){},close(){this.open=false},showModal(){this.open=true}}
     const root={querySelector:q=>q==='dialog'?dialog:screen,addEventListener(k,fn){handlers[k]=fn}}
@@ -41,7 +41,17 @@ test('standalone preview: exercise actual form handlers with simulated browser s
   }
   let ui=await load()
   await ui.submit('wallet',{name:'Test',raw:'4.611.000'})
-  await ui.click('add');await ui.click('out')
+  assert.equal(data.get('v3:sandbox-v1')?.wallets.length,1,ui.screen.innerHTML)
+  await ui.click('add')
+  await ui.submit('quickEntry',{phrase:'kopi 25000 via Test'})
+  assert.match(ui.screen.innerHTML,/Rp4\.586\.000/)
+  assert.match(ui.screen.innerHTML,/kopi/)
+  assert.equal(data.get('v3:sandbox-v1').entries.filter(entry=>!entry.voided).length,1)
+  const quickId=data.get('v3:sandbox-v1').undo
+  await ui.click('undo',quickId)
+  ui=await load()
+  assert.match(ui.screen.innerHTML,/Rp4\.611\.000/)
+  assert.doesNotMatch(ui.screen.innerHTML,/kopi/)
   await ui.submit('entry',{raw:'25.000',wallet:'main',category:'out:Makanan & Minuman',day:today(),note:'Kopi <susu>'})
   assert.match(ui.dialog.innerHTML,/Simpan transaksi/)
   await ui.click('save');ui=await load()

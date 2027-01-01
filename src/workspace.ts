@@ -4,8 +4,9 @@ import {repeatView,workflows} from './workflows.ts'
 import {translateUI,tr,setLocale} from './locale.ts'
 import {esc,icon,btn,label,option,monthName,walletName,walletPath,categoryName,tabs,view,clearFilters,filterForm,displayBook} from './views.ts'
 import {change} from './store.ts'
+import {parseQuickEntry,type QuickEntry} from './quick-entry.ts'
 
-export type Cloud={key:string; email:string; sync:(current:Book,replacement?:Snapshot)=>Promise<Remote>; logout:()=>Promise<void>}
+export type Cloud={key:string; email:string; parseEntry:(text:string,day:string,wallets:{id:string;name:string}[],categories:{id:string;name:string;kind:Flow}[])=>Promise<QuickEntry>; sync:(current:Book,replacement?:Snapshot)=>Promise<Remote>; logout:()=>Promise<void>}
 const brand='<div class="brand"><img src="/logo.svg" alt="">fynmate</div>'
 const art='<img class="art" src="/receipt.svg" alt="">'
 const close='<button type="button" data-go="close" aria-label="Tutup">'+icon('X')+'</button>'
@@ -164,7 +165,7 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
   const flows=workflows({raw:()=>book,display,filters:()=>filters,show,navigate,persist,restore,cloud:!!cloud})
   const destinations=(source:string)=>book.wallets.filter(w=>w.id!==source&&(!w.archived||w.id===original?.to))
   const walletOptions=(list:Wallet[],selected?:string)=>list.map(w=>option(w.id,w.name+(w.archived?' (arsip)':''),selected)).join('')
-  function entryForm(kind:Kind,e?:Entry){
+  function entryForm(kind:Kind,e?:Pick<Entry,'amount'|'wallet'|'category'|'to'|'day'|'note'>,quick=false){
     editing=kind
     const wallets=book.wallets.filter(w=>(!w.archived||w.id===original?.wallet)&&(kind!=='move'||destinations(w.id).length))
     if(!wallets.length){
@@ -175,10 +176,11 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
     if(kind!=='move'&&!choices.length){
       show('Kategori','<p>Belum ada kategori aktif.</p>'+btn('categories','Kelola kategori','','primary'));return
     }
-    const other=kind==='move'?`<label>Ke dompet<select name="to">${walletOptions(destinations(source.id),e?.to)}</select></label>`:
-      `<label>Kategori<select name="category">${choices.map(c=>option(c.id,c.name,e?.category)).join('')}</select></label>`
+    const other=kind==='move'?`<label>Ke dompet<select name="to">${quick&&!e?.to?option('','Pilih dompet tujuan'):''}${walletOptions(destinations(source.id),e?.to)}</select></label>`:
+      `<label>Kategori<select name="category">${quick&&!e?.category?option('','Pilih kategori'):''}${choices.map(c=>option(c.id,c.name,e?.category)).join('')}</select></label>`
     show(label(kind),`<form data-form="entry">${amountField('Nominal',e?.amount)}
-      <label>${kind==='move'?'Dari dompet':'Dompet'}<select name="wallet">${walletOptions(wallets,source.id)}</select></label>${other}
+      ${quick?'<small>Draft AI. Periksa nominal, tanggal, kategori, dan dompet sebelum lanjut.</small>':''}
+      <label>${kind==='move'?'Dari dompet':'Dompet'}<select name="wallet">${quick&&!e?.wallet?option('','Pilih dompet'):''}${walletOptions(wallets,quick?e?.wallet:source.id)}</select></label>${other}
       <label>Tanggal<input type="date" name="day" max="${today()}" value="${e?.day??today()}" required></label>
       <label>Catatan (opsional)<input name="note" maxlength="120" value="${esc(e?.note??'')}" placeholder="${kind==='out'?'Kopi susu':kind==='move'?'Isi saldo':'Proyek ilustrasi'}"></label>
       <button class="primary">Periksa kembali ${icon('ArrowRight')}</button></form>`)
@@ -241,6 +243,17 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
           filters={query:val('query'),wallet:val('wallet'),category:val('category'),kind:val('kind'),from:val('from'),until:val('until')}
           navigate('history');return
         }
+        case 'quickEntry':{
+          const phrase=val('phrase')
+          const wallets=book.wallets.filter(w=>!w.archived).map(({id,name})=>({id,name}))
+          const categories=display().categories.filter(c=>!c.archived).map(({id,name,kind})=>({id,name,kind}))
+          const parsed=cloud?await cloud.parseEntry(phrase,today(),wallets,categories):parseQuickEntry(phrase,book)
+          const row=makeEntry(book,parsed.kind,String(parsed.amount),parsed.day,parsed.category,parsed.note,parsed.wallet,parsed.to)
+          original=undefined;draft=null;month=row.day.slice(0,7)
+          if(budgetPeriod.length===7)budgetPeriod=month
+          await persist(b=>save(b,row))
+          navigate('home');return
+        }
         case 'entry':{
           const row=makeEntry(book,editing,val('raw'),val('day'),val('category'),val('note'),val('wallet'),val('to'),original)
           const after=balances(save(book,row,original))
@@ -299,7 +312,7 @@ export function mount(root:HTMLElement,cloud:Cloud|null){
         case 'budgetForm':budgetForm(id);return
         case 'removeBudget':show('Hapus batas?',`<p>Transaksi tetap tersimpan.</p>${btn('confirmBudget','Ya, hapus batas',id,'primary')}${btn('budgetForm','Kembali',id)}`);return
         case 'confirmBudget':await persist(b=>{const x=b.budgets.find(o=>o.id===id)!;return putBudget(b,x.month,x.category,x.limit,'remove',x.cycleDay)});return
-        case 'add':show('Catat transaksi',btn('in',icon('ArrowDownLeft')+'Uang masuk','','primary option')+btn('out',icon('ArrowUpRight')+'Uang keluar','','purple option')+btn('move',icon('ArrowLeftRight')+'Transfer','','option'));return
+        case 'add':show('Catat transaksi',`<form data-form="quickEntry"><label>Catat dengan AI<textarea name="phrase" rows="3" maxlength="500" required placeholder="Contoh: kopi 25000 via BCA tgl 30 dec"></textarea></label><small>${cloud?'AI mengisi dan menyimpan transaksi dari teks.':'Demo memakai parser lokal; AI aktif setelah masuk ke akun cloud.'}</small><button class="primary">Simpan transaksi ${icon('ArrowRight')}</button></form><p class="section">Atau isi manual</p>`+btn('in',icon('ArrowDownLeft')+'Uang masuk','','option')+btn('out',icon('ArrowUpRight')+'Uang keluar','','option')+btn('move',icon('ArrowLeftRight')+'Transfer','','option'));return
         case 'in':case 'out':case 'move':original=undefined;draft=null;entryForm(go);return
         case 'detail':case 'edit':case 'delete':{
           const row=book.entries.find(e=>e.id===id&&!e.voided)

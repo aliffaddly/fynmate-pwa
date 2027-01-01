@@ -41,6 +41,7 @@ npm run build
 
 - **Dompet**: add a cash, bank or e-wallet. Tap a wallet to edit or archive. Opening funds and later corrections are not income. Archived balances remain included. Keep at least one wallet active.
 - **+**: record income (Uang masuk), expense (Uang keluar) or Transfer. Review the affected balances, then save. Transfers are one transaction, never income or spending. Negative balances show a warning. Batalkan reverses the latest new transaction until dismissed, edited or superseded.
+- **Catat dengan AI**: enter a phrase such as `kopi 25000 via BCA tgl 30 dec`. The signed-in app sends the phrase and active wallet/category names to a Supabase Edge Function, which asks Gemini 3.5 Flash-Lite for a draft. Edit the fields, review balances, then save through the normal ledger validation. The local demo uses its built-in parser instead of an AI service.
 - **Riwayat**: filter by wallet, dates, category, type or note. Tap a transaction to edit or confirm deletion. The transfer appears once under either wallet filter.
 - **Settings gear > Kategori**: add a category with a name, type, icon and color; tap existing categories to rename, archive or reactivate. Archiving keeps previous activity and budgets intact. Custom names are preserved when changing language.
 - **Anggaran**: choose the month and set an expense-category limit. Ubah batas edits or removes it. Spending includes all wallets for that month. Indicators distinguish below 80%, 80% to under 100%, exactly 100%, and overspending. Ringkasan shows up to three budgets and links to Laporan.
@@ -84,6 +85,10 @@ npm start
 ```
 
 Open http://localhost:4173/ and sign in with Google. The compiled app has no guest access. `npm start` builds, prepares an offline cache and serves only on localhost. Stop with Ctrl+C. After configuration changes, restart, close the old app tabs and reopen. Keep the generated dependency lockfile after a successful installation and review updates before release.
+
+### Optional Gemini AI quick entry
+
+The browser never receives the Gemini API key. Create a key in Google AI Studio, then add it as `GEMINI_API_KEY` in Supabase Dashboard > Edge Functions > Secrets. From the project folder, link the Supabase project if needed with `supabase link --project-ref YOUR_PROJECT_REF`, then deploy with `supabase functions deploy parse-transaction`. The function defaults to `gemini-3.5-flash-lite`; optionally set `GEMINI_MODEL` as another Edge Function secret to select a different supported model. The Gemini free tier has rate and usage limits that can change. Google states that free-tier prompts may be used to improve its products, so transaction text and wallet/category names are sent to Google; don't include credentials or sensitive details in the phrase. AI only creates an editable draft and never writes to the ledger by itself.
 
 For a phone install, a separately approved HTTPS deployment or trusted local HTTPS setup is needed. This package does not deploy anything. The service worker caches only static files, not Google callbacks or financial responses. First login and wallet setup require a connection. Offline use needs a previously loaded app, retained session and cached wallet. The app must be open to sync. **Belum tersinkron** means changes are still on this device: do not clear browser data. Sign back in with the same account to retrieve synced entries. Sync is not a historical backup.
 

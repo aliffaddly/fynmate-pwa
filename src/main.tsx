@@ -18,6 +18,24 @@ function Workspace({session}:{session:Session}) {
     if(!client || !host.current) return
     const cloud:Cloud={
       key:`${url}:${id}`,email:session.user.email??'Google',
+      async parseEntry(text,today,wallets,categories){
+        const {data,error}=await client.functions.invoke('parse-transaction',{body:{text,today,wallets,categories}})
+        if(error){
+          const context=(error as {context?:unknown}).context
+          let message=typeof data?.error==='string'?data.error:''
+          if(!message&&context instanceof Response){
+            try {const body=await context.clone().json();if(typeof body?.error==='string')message=body.error}catch{}
+            if(!message&&context.status===404)message='AI belum siap: deploy Supabase Edge Function parse-transaction terlebih dahulu.'
+            if(!message&&context.status===401)message='Sesi login tidak valid. Keluar lalu masuk kembali.'
+          }
+          if(!message)message=error.message.includes('Failed to send a request')
+            ?'Tidak dapat menghubungi AI. Periksa koneksi dan deployment Edge Function.'
+            :'AI tidak dapat memproses transaksi. Coba lagi.'
+          throw Error(message)
+        }
+        if(!data||typeof data!=='object')throw Error('AI belum menghasilkan draft. Coba lagi.')
+        return data
+      },
       async sync(current,replacement){
         const {data,error}=await client.rpc('fyn_sync_v3',{owner_id:id,changes:current.pending,base_epoch:current.epoch??'initial',base_revision:current.revision??-1,replacement:replacement??null}).abortSignal(AbortSignal.timeout(20000))
         if(error?.code==='PGRST202') throw Error('MIGRATION_REQUIRED')
