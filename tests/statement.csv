@@ -1,0 +1,6 @@
+date,note,amount_idr
+2025-02-01,Salary,500000
+2025-02-02,"Lunch, coffee",-150000
+2025-02-02,"Lunch, coffee",-150000
+2025-02-30,Invalid date,-85000
+2025-02-03,Transfer to savings,-300000
