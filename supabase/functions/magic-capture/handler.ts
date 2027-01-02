@@ -49,9 +49,10 @@ export async function captureDraft(secret:string,input:CaptureInput,send:typeof 
 export function handler(env:(name:string)=>string|undefined,send:typeof fetch=fetch){
   let blocked=0
   return async(req:Request)=>{
-    const site=env('FYNMATE_ORIGIN')
-    if(!site||req.headers.get('origin')!==site)return new Response(null,{status:403})
-    const headers={'Access-Control-Allow-Origin':site,'Access-Control-Allow-Headers':'authorization, apikey, x-client-info, content-type',
+    const origins=(env('FYNMATE_ORIGIN')??'').split(',').map(origin=>origin.trim()).filter(Boolean)
+    const origin=req.headers.get('origin')
+    if(!origin||!origins.includes(origin))return new Response(null,{status:403})
+    const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, apikey, x-client-info, content-type',
       'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Expose-Headers':'X-Fynmate-Reason','Cache-Control':'no-store','Vary':'Origin'}
     const reject=(status:number,reason?:string)=>new Response(null,{headers:reason?{...headers,'X-Fynmate-Reason':reason}:headers,status})
     if(req.method==='OPTIONS')return reject(204)

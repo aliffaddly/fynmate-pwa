@@ -25,6 +25,18 @@ test('Gemini: rejects account, origin, body or billing misconfiguration before i
   assert.equal((await mock(google,'allowed',{...env,FYNMATE_FREE_PROJECT:''})(req())).status,503)
   assert.equal(calls,0)
 })
+test('Gemini: CORS preflight allows each exact origin in the configured list',async()=>{
+  const origins='https://fynmate-pwa-amore4.vercel.app,http://localhost:4173'
+  const edge=mock(()=>{},'allowed',{...env,FYNMATE_ORIGIN:origins})
+  for(const origin of origins.split(',')){
+    const response=await edge(new Request('https://project.test/functions/v1/magic-capture',{method:'OPTIONS',headers:{origin}}))
+    assert.equal(response.status,204)
+    assert.equal(response.headers.get('access-control-allow-origin'),origin)
+  }
+  const denied=await edge(new Request('https://project.test/functions/v1/magic-capture',{method:'OPTIONS',headers:{origin:'https://unlisted.example'}}))
+  assert.equal(denied.status,403)
+  assert.equal(denied.headers.get('access-control-allow-origin'),null)
+})
 test('Gemini: sends one bounded draft request without auth identity',async()=>{
   let calls=0
   const edge=mock((url,options)=>{
